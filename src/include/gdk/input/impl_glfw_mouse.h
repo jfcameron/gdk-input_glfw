@@ -38,6 +38,10 @@ namespace gdk::input {
         static void on_cursor(GLFWwindow *pWindow, double aX, double aY);
         static void on_scroll(GLFWwindow *pWindow, double aX, double aY);
 
+#ifndef __EMSCRIPTEN__
+        static void on_size(GLFWwindow *pWindow, int aWidth, int aHeight);
+#endif
+
         [[nodiscard]] mouse::cursor_2d_type normalised(const mouse::cursor_2d_type aCursor) const;
 
         std::shared_ptr<GLFWwindow> m_pWindow;
@@ -58,6 +62,14 @@ namespace gdk::input {
 
         GLFWcursorposfun m_PreviousCursor = nullptr;
         GLFWscrollfun m_PreviousScroll = nullptr;
+
+#ifndef __EMSCRIPTEN__
+        GLFWwindowsizefun m_PreviousSize = nullptr;
+
+        //! the window's size as glfw last said: asked once, then kept from its size callback, as asking an X11 server
+        //! is a round trip each time; handed to the receiver before this one when this one goes
+        int m_Width = 0, m_Height = 0;
+#endif
     };
 }
 

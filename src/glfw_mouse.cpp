@@ -40,6 +40,9 @@ mouse_glfw::mouse_glfw(std::shared_ptr<GLFWwindow> pWindow)
     auto *const pGLFWWindow = m_pWindow.get();
 
     glfwGetCursorPos(pGLFWWindow, &m_Cursor.x, &m_Cursor.y);
+#ifndef __EMSCRIPTEN__
+    glfwGetWindowSize(pGLFWWindow, &m_Width, &m_Height);
+#endif
 
     m_CursorAtUpdate = m_Cursor;
     m_Position = normalised(m_Cursor);
@@ -48,6 +51,9 @@ mouse_glfw::mouse_glfw(std::shared_ptr<GLFWwindow> pWindow)
 
     m_PreviousCursor = glfw_detail::other_than(glfwSetCursorPosCallback(pGLFWWindow, on_cursor), &on_cursor);
     m_PreviousScroll = glfw_detail::other_than(glfwSetScrollCallback(pGLFWWindow, on_scroll), &on_scroll);
+#ifndef __EMSCRIPTEN__
+    m_PreviousSize = glfw_detail::other_than(glfwSetWindowSizeCallback(pGLFWWindow, on_size), &on_size);
+#endif
 }
 
 mouse_glfw::~mouse_glfw() {
@@ -56,7 +62,16 @@ mouse_glfw::~mouse_glfw() {
     if (!m_pPreviousReceiver) {
         glfw_detail::give_back<GLFWcursorposfun>(pGLFWWindow, glfwSetCursorPosCallback, on_cursor, m_PreviousCursor);
         glfw_detail::give_back<GLFWscrollfun>(pGLFWWindow, glfwSetScrollCallback, on_scroll, m_PreviousScroll);
+#ifndef __EMSCRIPTEN__
+        glfw_detail::give_back<GLFWwindowsizefun>(pGLFWWindow, glfwSetWindowSizeCallback, on_size, m_PreviousSize);
+#endif
     }
+#ifndef __EMSCRIPTEN__
+    else if (glfw_detail::receiver<mouse_glfw>(pGLFWWindow) == this) {
+        m_pPreviousReceiver->m_Width = m_Width;
+        m_pPreviousReceiver->m_Height = m_Height;
+    }
+#endif
 
     glfw_detail::release(pGLFWWindow, this, m_pPreviousReceiver);
 }
@@ -69,6 +84,17 @@ void mouse_glfw::on_cursor(GLFWwindow *const pWindow, const double aX, const dou
     }
 }
 
+#ifndef __EMSCRIPTEN__
+void mouse_glfw::on_size(GLFWwindow *const pWindow, const int aWidth, const int aHeight) {
+    if (auto *const pMouse = glfw_detail::receiver<mouse_glfw>(pWindow)) {
+        pMouse->m_Width = aWidth;
+        pMouse->m_Height = aHeight;
+
+        if (pMouse->m_PreviousSize) pMouse->m_PreviousSize(pWindow, aWidth, aHeight);
+    }
+}
+#endif
+
 void mouse_glfw::on_scroll(GLFWwindow *const pWindow, const double aX, const double aY) {
     if (auto *const pMouse = glfw_detail::receiver<mouse_glfw>(pWindow)) {
         pMouse->m_PendingScroll.x += aX;
@@ -79,9 +105,13 @@ void mouse_glfw::on_scroll(GLFWwindow *const pWindow, const double aX, const dou
 }
 
 mouse::cursor_2d_type mouse_glfw::normalised(const mouse::cursor_2d_type aCursor) const {
+#ifdef __EMSCRIPTEN__
     int width = 0, height = 0;
 
     glfwGetWindowSize(m_pWindow.get(), &width, &height);
+#else
+    const int width = m_Width, height = m_Height;
+#endif
 
     if (width <= 0 || height <= 0) return m_Position;
 

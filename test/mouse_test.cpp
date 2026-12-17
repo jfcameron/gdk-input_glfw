@@ -138,32 +138,38 @@ TEST_CASE("any_mouse_axis_down honours its threshold", "[mouse]") {
 TEST_CASE("the window's own cursor and scroll callbacks still run", "[mouse]") {
     auto pWindow = initGLFW();
 
-    static int scrolled = 0, moved = 0;
+    static int scrolled = 0, moved = 0, sized = 0;
 
-    scrolled = moved = 0;
+    scrolled = moved = sized = 0;
 
     const GLFWscrollfun ownScroll = [](GLFWwindow *, double, double) { ++scrolled; };
     const GLFWcursorposfun ownCursor = [](GLFWwindow *, double, double) { ++moved; };
+    const GLFWwindowsizefun ownSize = [](GLFWwindow *, int, int) { ++sized; };
 
     glfwSetScrollCallback(pWindow.get(), ownScroll);
     glfwSetCursorPosCallback(pWindow.get(), ownCursor);
+    glfwSetWindowSizeCallback(pWindow.get(), ownSize);
 
     {
         const auto pContext = glfw_context::make(pWindow);
 
         _glfwInputScroll(internal(pWindow.get()), 0, 2);
         _glfwInputCursorPos(internal(pWindow.get()), 40, 30);
+        glfwSetWindowSize(pWindow.get(), 400, 300);
         glfwPollEvents();
         pContext->update();
 
         REQUIRE(scrolled == 1);
         REQUIRE(moved == 1);
+        REQUIRE(sized == 1);
         REQUIRE(pContext->mouse_scroll_delta().y == Approx(2));
+        REQUIRE(pContext->mouse_cursor_position().x == Approx(40.0 / 400));
     }
 
     SECTION("and are given back when the context goes") {
         REQUIRE(glfwSetScrollCallback(pWindow.get(), nullptr) == ownScroll);
         REQUIRE(glfwSetCursorPosCallback(pWindow.get(), nullptr) == ownCursor);
+        REQUIRE(glfwSetWindowSizeCallback(pWindow.get(), nullptr) == ownSize);
     }
 }
 
@@ -197,4 +203,29 @@ TEST_CASE("cursor motion is in pixels, y up", "[mouse]") {
     REQUIRE(f.pContext->mouse_delta().y == Approx(10));
     REQUIRE(f.pContext->mouse_cursor_position().x == Approx(130.0 / 320));
     REQUIRE(f.pContext->mouse_cursor_position().y == Approx(1 - 90.0 / 240));
+}
+
+TEST_CASE("a cursor is placed by the window's size as it changes", "[mouse]") {
+    input_fixture f;
+
+    glfwSetWindowSize(f.pWindow.get(), 640, 480);
+    _glfwInputCursorPos(internal(f.pWindow.get()), 320, 120);
+    f.poll();
+
+    REQUIRE(f.pContext->mouse_cursor_position().x == Approx(0.5));
+    REQUIRE(f.pContext->mouse_cursor_position().y == Approx(0.75));
+
+    SECTION("and a size a second context saw is handed back when it goes") {
+        {
+            const auto pSecond = glfw_context::make(f.pWindow);
+
+            glfwSetWindowSize(f.pWindow.get(), 160, 120);
+        }
+
+        _glfwInputCursorPos(internal(f.pWindow.get()), 40, 30);
+        f.poll();
+
+        REQUIRE(f.pContext->mouse_cursor_position().x == Approx(0.25));
+        REQUIRE(f.pContext->mouse_cursor_position().y == Approx(0.75));
+    }
 }
